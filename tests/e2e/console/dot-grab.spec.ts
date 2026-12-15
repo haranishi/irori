@@ -43,10 +43,15 @@ test('dot-grab：倒し続けると動き続ける（約1秒ごとの送り直�
   const held = host.inputs(1).filter((r) => r.f.i?.k === 'axis' && Math.abs((r.f.i.x ?? 0) - TILT) < 0.04 && Math.abs(r.f.i.y ?? 0) < 0.04);
   expect(held.length).toBeGreaterThanOrEqual(5);
   const gaps = held.slice(1).map((r, i) => r.at - held[i]!.at);
-  for (const g of gaps.slice(1)) {
-    expect(g).toBeGreaterThan(600);
-    expect(g).toBeLessThan(1_600);
-  }
+  // 届いた時刻は、試験の側（Node）で、ブラウザからの知らせを受けたときに打つ（lib/host.ts）。スマホが送った時刻ではない。
+  // スマホは、送ってから HELD_REPEAT_MS がたつまで送り直さない（packages/pad-ui/src/throttle.ts）。それでも CI の phone-webkit では、
+  // 間隔が1つだけ 444〜535ms に見えることがある。知らせが1つ遅れて届くと、そのぶん次の間隔が短く見える、と読める。
+  // そこで、短すぎないことは、1つずつではなく、ならした間隔で見る（最初の1つを除くのは、前と同じ）。
+  // 速すぎる送り直しは、ならした間隔が短くなる。送り直しが抜ければ、その間隔が上限を超える。止まれば、上の数が足りない。
+  const cadence = `届いた間隔 ${gaps.map((g) => g.toFixed(0)).join(' / ')}`;
+  const rest = gaps.slice(1);
+  expect(rest.reduce((sum, g) => sum + g, 0) / rest.length, cadence).toBeGreaterThan(600);
+  for (const g of rest) expect(g, cadence).toBeLessThan(1_600);
   // 離したら止まる。
   await sleep(300);
   const a = (await moverAt(host, 1)).x;
